@@ -1,0 +1,75 @@
+import {execFileSync as run} from 'node:child_process';
+import {mkdtempSync,readFileSync,writeFileSync, mkdirSync,rmSync} from 'node:fs';
+import {join,resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import assert from 'node:assert/strict';
+import {tmpdir} from 'node:os';
+const plugin=resolve(process.argv[2]||'plugin');
+const load=path=>import(pathToFileURL(join(plugin,'runtime',path)));
+const {createExternalAgentMcpServer,TOOLS}=await load('scripts/external-agent-mcp.mjs');
+const {createExternalAgentService}=await load('lib/external-agent.mjs');
+const {selectRoute}=await load('scripts/strategy.mjs');
+const {PRIMARY:ASTRA,SIMPLE:SOL,validateModels}=await load('scripts/models.mjs');
+assert.deepEqual(validateModels({primary:'custom-1',simple:null}),{PRIMARY:'custom-1',SIMPLE:null});
+for(const primary of ['codex::other','--option','model/path','abc def','']) {
+  assert.throws(()=>validateModels({primary,simple:null}));
+}
+const root=mkdtempSync(join(tmpdir(),'team3-check-')),cwd=join(root,'example'),dataDir=join(root,'data');
+mkdirSync(cwd);mkdirSync(dataDir);
+const conf=(custom={})=>writeFileSync(join(dataDir,'settings.json'),JSON.stringify({externalSubagents:true,externalWorkerTarget:'codex::default',externalPermission:'workspace-write',externalAllowModelOverride:false,externalWorkerEffort:'high',...custom}));
+conf();
+const catalog={available:true,defaultModel:ASTRA,path:'/mock',catalogSource:'app-server',models:[ASTRA,'gpt-6.2-sol'].map(model=>({model,supportedReasoningEfforts:['low','medium','high','xhigh','max','ultra','persistent'].map(reasoningEffort=>({reasoningEffort}))}))};
+let calls=[];
+const service=createExternalAgentService({dataDir,home:root,env:{},listCodexModelsFn:async()=>catalog,runCodexExecFn:async opts=>{calls.push(opts);return {threadId:'01345678-1234-4567-8901-012345678901',text:'OK'};}});
+let app=createExternalAgentMcpServer({service,dataDir,teamCatalog:async()=>catalog,env:{},writeMessage:()=>{}});
+const call=(s,...args)=>JSON.parse(run('/usr/bin/python3',['-I',join(plugin,'bin/'+s+'.py'),...args],{cwd,encoding:'utf8'}));
+const t=(...a)=>call('team',...a),r=(...a)=>call('relay',...a);
+const tool=async(name,args={})=>JSON.parse((await app.handleToolCall({name,arguments:{...args}},new AbortController().signal)).content[0].text);
+const work=async(x,extra={})=>tool('team_external_worker_run',{cwd,prompt:x.header+'\nTest only',permission:'read-only',level:x.level,notifyOnComplete:false,...extra});
+assert.deepEqual(TOOLS.map(t=>t.name),['team_status','team_external_worker_run','team_external_wait_workers']);
+assert.equal((await tool('external_ask',{prompt:'no'})).ok,false);
+assert.equal((await tool('team_external_worker_run',{waitOnly:true,sessionId:'notFromHere'})).code,'unknown-team-session');
+assert.equal((await tool('team_external_wait_workers',{members:[{sessionId:'notFromHere'}]})).code,'unknown-team-session');
+writeFileSync(join(cwd,'sample.csv'),'old'); t('init');
+let i=0;
+const start=(level)=>{const task='T'+(++i);t('add',task,'demo','--owner','codex','--file','sample.csv');return r('dispatch',task,level)};
+const finish=j=>t('finish',j.task,'--run',j.run,'--project',j.project,'--result','ok','--source','smoke');
+for(const [level,e] of Object.entries({simple:'medium',normal:'medium',complex:'high',critical:'xhigh',frontier:'max'})){
+ const j=start(level);
+ assert.equal((await work(j,{images:['outside.png']})).ok,false);
+ if(level==='frontier')assert.equal((await work(j)).ok,false);
+ for(const invalid of [{level:'ultra'},{reasoningEffort:'persistent'},{target:'provider::model'},{serviceTier:'fast'},{permission:'full-access'},{prompt:'no ticket'}])assert.equal((await work(j,invalid)).ok,false);
+ const a=await work(j,level==='frontier'?{reason:'Existing proofs disagree on sign, resolve'}:{});
+ assert(a.ok&&a.teamReceipt?.current,JSON.stringify(a).slice(0,400));
+ assert.equal(a.model,ASTRA);assert.equal(a.reasoningEffort,e);
+ const last=calls.at(-1);assert.equal(last.model,ASTRA);assert.equal(last.reasoningEffort,e);assert.equal(last.serviceTier,'default');assert.equal(last.permission,'read-only');
+ assert.equal((await work(j)).ok,false);assert.equal(finish(j).status,'done');assert(finish(j).duplicate);
+}
+assert.equal(calls.length,5);
+catalog.models.push({...catalog.models[0],model:SOL});
+assert.equal((await tool('team_status')).simpleModel,SOL);
+catalog.catalogSource='models-cache';
+assert.equal(selectRoute(catalog,'simple').model,ASTRA);
+catalog.catalogSource='app-server';
+let j=start('simple');
+conf({externalSubagents:false});assert.equal((await work(j)).ok,false);
+conf({externalWorkerTarget:'other::x'});assert.equal((await work(j)).ok,false);
+conf({externalPermission:'read-only'});
+let reply=await work(j,{permission:'workspace-write'});
+assert(reply.ok&&reply.teamReceipt?.current,JSON.stringify(reply).slice(0,500));
+assert.equal(calls.at(-1).permission,'read-only');assert.equal(calls.at(-1).model,SOL);
+assert.equal(finish(j).status,'done');
+t('note','evidence','demo','--dep',j.task,'--source','synthetic');
+let k=start('normal');assert((await work(k)).ok);
+for(const why of ['改用分组划分核对留出测试集','加入另一条边界样本重验结果']){
+ t('retry',k.task);k=r('dispatch',k.task,'normal');
+ assert.equal((await work(k)).ok,false);
+ assert((await work(k,{reason:why})).ok);
+}
+assert.equal(calls.length,9);
+assert.equal(r('inbox')[0].meta.attempt,3);
+writeFileSync(join(cwd,'sample.csv'),'changed');
+assert.equal(finish(k).status,'stale');
+assert(t('check').notes[0].stale);
+console.log('PASS real MCP + service, stub model: 5 levels, 30 invalid requests, exact live Sol gate, disabled + permission limit, no duplicates, 3 attempts, stale evidence');
+rmSync(root,{recursive:true,force:true});

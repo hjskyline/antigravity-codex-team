@@ -1,0 +1,11 @@
+{
+  "name": "ai-team-workflow",
+  "displayName": "Antigravity Codex Team · 双模型项目副手",
+  "version": "3.0.1",
+  "description": "Gemini coordinates Codex tasks with project memory and evidence checks. Gemini 协调 Codex，按项目记录证据与进度。",
+  "suggestedPrompts": [
+    "检查团队入口、模型目录和当前项目记录，不启动外部推理",
+    "接手当前项目，先核验输入和历史结论，再继续最有价值的工作",
+    "汇报本轮新增证据、已做决定和需要我选择的事项"
+  ]
+}

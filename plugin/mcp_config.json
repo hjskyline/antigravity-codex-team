@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "team": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/runtime/scripts/external-agent-mcp.mjs"],
+      "env": {"NODE_USE_ENV_PROXY": "0"}
+    }
+  }
+}

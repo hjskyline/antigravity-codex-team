@@ -1,0 +1,14 @@
+{
+  "ai-team-workflow/project-memory": {
+    "enabled": true,
+    "SessionStart": [
+      {"type":"command","command":"/usr/bin/python3 -I \"$HOME/.gemini/config/plugins/ai-team-workflow/hooks/team_hook.py\"","timeout":5}
+    ],
+    "PreInvocation": [
+      {"type":"command","command":"/usr/bin/python3 -I \"$HOME/.gemini/config/plugins/ai-team-workflow/hooks/team_hook.py\"","timeout":5}
+    ],
+    "Stop": [
+      {"type":"command","command":"/usr/bin/python3 -I \"$HOME/.gemini/config/plugins/ai-team-workflow/hooks/team_hook.py\"","timeout":5}
+    ]
+  }
+}
