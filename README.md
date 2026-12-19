@@ -35,6 +35,10 @@ flowchart LR
 - **Bounded retries.** The relay allows three bound attempts per task ID, counting failures. Retries require a reason. A change of reasoning level alone is insufficient.
 - **Separate installation.** The plugin ships an adapted runtime and leaves the Powertools installation untouched. It still shares settings and worker storage with Powertools.
 
+## What changes when a new model appears?
+
+The coordinator checks the available catalog, reviews official documentation for relevant candidates and compares accepted work in five domains. A model can qualify for routine coding while research still goes to an established reviewer. Gemini recommendations depend on visible picker labels. Extra evaluations are **off by default**. See [admission, fallback, usage and history](docs/adaptive.md#english).
+
 ## Install on macOS
 
 Use a trusted local project. For live delegation you need Antigravity, [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools) (integration baseline 2.20.7), a working authenticated Codex CLI, Node.js 24, and Python 3.9+ at `/usr/bin/python3`. No npm or pip install is required. Review [data handling](docs/operations.md#privacy) before delegating sensitive work.
@@ -52,13 +56,13 @@ Use a trusted local project. For live delegation you need Antigravity, [Agy Powe
 
 > Call only team_status. Report enabled, teamRelay, primaryModel, available levels and any error. Do not dispatch a worker.
 
-Expect `enabled: true`, `teamRelay: 3`, your configured model and an empty error. This checks routing without launching a Codex inference. Gemini still processes the request. For a first real task try **“Reproduce the failing test. Have a read-only reviewer check the smallest counterexample. Show the commands, observations and remaining uncertainty.”**
+Expect `enabled: true`, `teamRelay: 4`, an eligible normal model and an empty error. This checks routing without launching a Codex inference. Gemini still processes the request. For a first real task try **“Reproduce the failing test. Have a read-only reviewer check the smallest counterexample. Show the commands, observations and remaining uncertainty.”**
 
 ## Routing policy
 
 | Task class | Effort | Example |
 |---|---|---|
-| simple | Medium | Independent check with the secondary model if confirmed live, otherwise primary |
+| simple | Medium | Independent check with an eligible light model if confirmed live, otherwise a quality model |
 | normal | Medium | Routine implementation or review |
 | complex | High | Multi-file change or derivation |
 | critical | XHigh | Conflicting experimental results |

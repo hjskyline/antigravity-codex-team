@@ -1,4 +1,8 @@
 {
   "primary": "gpt-6.3-astra",
-  "simple": "gpt-6.3-sol"
+  "simple": "gpt-6.2-sol",
+  "geminiQuality": ["Gemini Neon", "Gemini Carbon"],
+  "geminiLight": ["Gemini Helium", "Gemini Hydrogen"],
+  "evaluationEnabled": false,
+  "dailyLimit": 2
 }

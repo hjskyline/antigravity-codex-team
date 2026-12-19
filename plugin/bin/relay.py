@@ -27,6 +27,21 @@ def transact(action,root,info):
         state=json.loads(db.execute('select data from ledger where id=1').fetchone()[0])
         require(state['root']==str(root),'different project path')
         db.execute('CREATE TABLE IF NOT EXISTS links(run TEXT PRIMARY KEY,task TEXT,sid TEXT,started TEXT,meta TEXT,result TEXT)')
+        if action=='audit':
+            run=info['run']
+            require(re.fullmatch('[a-f0-9]{32}',run),'invalid run')
+            row=db.execute('select task,status from receipts where run=?',(run,)).fetchone()
+            require(row and row[1] in ('done','failed'),'finish the run before scoring')
+            item=state['tasks'].get(row[0],{})
+            require(item.get('run')==run and item.get('status')==row[1] and
+                    item.get('base')==state['revision'] and str(item.get('source','')).strip(),'stale or unsupported evidence')
+            proof=db.execute('select meta,result from links where run=?',(run,)).fetchone()
+            if item['owner']=='gemini' and not proof:
+                return dict(ok=True,provider='gemini',status=row[1])
+            require(item['owner']=='codex' and proof and proof[1],'missing worker receipt')
+            meta,result=map(json.loads,proof)
+            require(result.get('current') and result.get('routeMatch') and result.get('ok'),'no valid completed inference')
+            return dict(ok=True,provider='codex',status=row[1],domain=meta['domain'],model=result['model'],version=meta['version'])
         if action=='inbox':
             rows=db.execute('select run,task,sid,started,meta,result from links order by rowid desc limit 40')
             return [dict(run=r,task=t,sid=s,started=at,meta=json.loads(m),receipt=json.loads(e) if e else None) for r,t,s,at,m,e in rows]
@@ -59,10 +74,11 @@ def transact(action,root,info):
 def main():
     os.umask(0o077)
     action=sys.argv[1]
-    if action in ('bind','receipt'):
+    if action in ('bind','receipt','audit'):
         data=json.load(sys.stdin)
         loc=Path(data.pop('cwd'))
         require(loc.is_absolute(),'cwd must be absolute')
+        if action=='audit':invoke(loc,'check')
         return transact(action,loc,data)
     if action=='inbox':
         return transact(action,Path.cwd(),{})

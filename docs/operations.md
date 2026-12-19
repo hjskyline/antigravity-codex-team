@@ -2,15 +2,17 @@
 
 [English overview](../README.md) · [中文首页](../README.zh-CN.md)
 
+[Adaptive routing, optional probes and local history / 自适应选型、可选小测与本地历史](adaptive.md)
+
 ## Setup · 配置
 
 The installer previews by default, finds Node on PATH or in ChatGPT.app, and writes an absolute executable path to the installed MCP configuration. It checks executability only. Check the version with `node --version`. For a custom binary, pass `--node /absolute/path/to/node` both when previewing and when installing. The destination is `~/.gemini/config/plugins/ai-team-workflow`. Existing installs and linked destinations are refused. The installer does not edit Powertools, shell configuration or global Codex instructions.
 
 安装器默认只预览，从 PATH 或 ChatGPT.app 查找 Node 并把绝对路径写进安装后的 MCP 配置。它仅检查可执行性，请用 `node --version` 核对版本。使用自定义程序时，预览和安装均加上 `--node /绝对路径/node`。安装目录是 `~/.gemini/config/plugins/ai-team-workflow`。已有安装或路径包含符号链接时会停止，不会修改 Powertools、Shell 配置或 Codex 全局指令。
 
-Edit the installed `models.json` and restart the service to switch models later. For example, use the following structure, replacing the placeholder with an ID in your local Codex picker. Use a distinct secondary ID only if it supports Medium. No provider prefix, URL or key belongs here.
+Edit the installed `models.json` and restart the service to change trusted baselines. This minimal example omits Gemini baselines and disables extra probes. For example, use the following structure, replacing the placeholder with an ID in your local Codex picker. Use a distinct secondary ID only if it supports Medium. No provider prefix, URL or key belongs here.
 
-后续更换模型可修改安装目录的 `models.json` 并重启服务。将下方占位符换成本地 Codex 模型列表里的实际编号。简易模型须与主模型不同且支持 Medium。不要填写服务商前缀、网址或密钥。
+后续修改受信任型号可编辑安装目录的 `models.json` 并重启服务。下方最小示例不设 Gemini 初始型号，并关闭额外评测。将下方占位符换成本地 Codex 模型列表里的实际编号。简易模型须与主模型不同且支持 Medium。不要填写服务商前缀、网址或密钥。
 
 ```json
 {"primary": "replace-with-local-id", "simple": null}

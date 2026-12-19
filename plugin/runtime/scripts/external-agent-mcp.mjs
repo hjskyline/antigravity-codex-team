@@ -1,4 +1,8 @@
-import {PRIMARY, SIMPLE} from './models.mjs';
+import {policy} from './models.mjs';
+import {registry} from './registry.mjs';
+import {adapt} from './adaptive.mjs';
+import {subscriptionRunner} from './subscription.mjs';
+import {adaptiveTools} from './strategy.mjs';
 import {configureTools, selectRoute, grades} from './strategy.mjs';
 import {listCodexModels} from '../lib/codex-bridge.mjs';
 import {readExternalSubagentSettings} from '../lib/external-agent.mjs';
@@ -576,11 +580,16 @@ export function createExternalAgentMcpServer({
   execFileFn,
   pluginRoot = join(homedir(),'.gemini','config','plugins','agy-powertools'),
   teamCatalog = listCodexModels,
+  teamConfig = policy,
+  teamRunner = subscriptionRunner,
+  modelDir = join(dirname(dataDir),'ai-team-workflow','routing'),
   now = () => Date.now(),
   writeMessage: writeMessageFn,
   maxFinishedJobs = MAX_FINISHED_BACKGROUND_JOBS
 } = {}) {
   const service = injectedService || createExternalAgentService({ dataDir });
+  let modelStore;
+  const store=()=>modelStore??=registry(modelDir,teamConfig,now);
   const backgroundJobs = new Map();
   const inFlightRequests = new Map();
   const ownedBatchIds = new Set();
@@ -1549,7 +1558,7 @@ export function createExternalAgentMcpServer({
         if(args.ephemeral) throw Error('ephemeral worker cannot produce a durable team ticket');
         const clean=args.prompt.trimStart().slice(tag[0].length).normalize('NFKC').split(/\r?\n/).map(x=>x.trimEnd()).filter(Boolean).join('\n').trim();
         if(!clean)throw Error('Missing task after header');
-        teamCall('bind',{...teamMeta,resume:isResume,permission:args.permission,requested:args.reasoningEffort,model:args.target,
+        teamCall('bind',{...teamMeta,domain:args.domain,version:args.teamVersion,level:args.level,resume:isResume,permission:args.permission,requested:args.reasoningEffort,model:args.target,
           effort:args.reasoningEffort,reason:args.reason||'',promptHash:teamHash('sha256').update(clean).digest('hex')});
       } catch(e) {return {ok:false,code:'team-not-dispatched',error:e.message};}
     }
@@ -1560,6 +1569,13 @@ export function createExternalAgentMcpServer({
           effort:out.reasoningEffort || null,model:out.model || null,permission:out.effectivePermission || null,
           locked:!!out.effortLocked,hash:teamHash('sha256').update(String(out.text || '')).digest('hex')});
       } catch(e) {out.teamReceipt={ok:false,error:e.message};}
+      if(out.teamReceipt?.current && out.ok===true){
+        try{
+          store().record({provider:'codex',model:out.model,version:args.teamVersion,
+            run:teamMeta.ticket.split(' ')[2],domain:args.domain,
+            durationMs:out.durationMs||now()-job.startedAt,tokens:out.usage?.totalTokens});
+        } catch { out.metricWarning='Skipped stale or unavailable metric'; }
+      }
     }
 
     // Refresh Map insertion order so pruning removes oldest finished entries first.
@@ -1699,7 +1715,7 @@ export function createExternalAgentMcpServer({
 
     return {
       ...rawList,
-      teamRelay: 2,
+      teamRelay: 4,
       activeWorkers,
       wakeupCapability: {
         enabled: nativeWakeupEnabled,
@@ -1732,6 +1748,13 @@ export function createExternalAgentMcpServer({
 
     try {
       let payload;
+      if (adaptiveTools.some(t=>t.name===params.name)) {
+        const cfg=readExternalSubagentSettings(dataDir);
+        const enabled=!!(cfg.enabled&&cfg.externalSubagents&&cfg.externalWorkerTarget==='codex::default');
+        const result=await adapt(params.name,args,{store:store(),catalog:teamCatalog,config:teamConfig,
+          enabled,runner:teamRunner,signal,ledger:teamCall,now});
+        return {content:[{type:'text',text:JSON.stringify(result)}]};
+      }
       if(name==='external_worker_run' && args.waitOnly!==true) {
         if (Object.hasOwn(args,'images') || args.sessionId || typeof args.prompt!=='string' || !args.prompt.trimStart().startsWith('[TEAM ') ||
             !['read-only','workspace-write'].includes(args.permission) ||
@@ -1740,7 +1763,12 @@ export function createExternalAgentMcpServer({
         if(typeof args.reason!=='undefined' && (typeof args.reason!=='string'||args.reason.length>500))throw Error('invalid reason');
         const cfg=readExternalSubagentSettings(dataDir);
         if(!cfg.enabled||!cfg.externalSubagents||cfg.externalWorkerTarget!=='codex::default')throw Error('Check Powertools external enablement and default Codex target');
-        const route=selectRoute(await teamCatalog({}),args.level,args.reason);
+        const cat=await teamCatalog({});
+        store().observe('codex',cat);
+        const route=selectRoute(cat,args.level,args.reason,args.domain,store().read());
+        args.teamVersion=route.version;
+        args.domain=route.domain;
+        args.level=route.level;
         args.target='codex::'+route.model;
         args.reasoningEffort=route.effort;
         args.serviceTier='default';
@@ -1759,11 +1787,10 @@ export function createExternalAgentMcpServer({
       } else if (name === 'external_list_workers') {
         const cfg=readExternalSubagentSettings(dataDir);
         const cat=await teamCatalog({});
-        let route=null,error='';
-        try{route=selectRoute(cat,'simple');}catch(e){error=e.message;}
+        const state=await adapt('team_status',args,{store:store(),catalog:async()=>cat,config:teamConfig,now});
         payload={ok:true,enabled:!!(cfg.enabled&&cfg.externalSubagents&&cfg.externalWorkerTarget==='codex::default'),
-          teamRelay:3,profiles:grades,permissionCeiling:cfg.externalPermission==='read-only'?'read-only':'workspace-write',source:cat.catalogSource,
-          primaryModel:PRIMARY,simpleModel:route?.model,simpleLive:!!route?.solLive,error,models:(cat.models||[]).filter(m=>[PRIMARY, SIMPLE].filter(Boolean).includes(m.model)).map(m=>({model:m.model,allowed:(m.supportedReasoningEfforts || []).map(e=>e.reasoningEffort || e).filter(e=>Object.values(grades).includes(e)&&(m.model!==SIMPLE||e==='medium'))}))};
+          teamRelay:4,profiles:grades,permissionCeiling:cfg.externalPermission==='read-only'?'read-only':'workspace-write',
+          source:cat.catalogSource,...state};
       } else if (name === 'external_ask') {
         payload = await service.ask({
           target: args.target,
@@ -1928,7 +1955,7 @@ function normalizeRealPath(p) {
   }
 }
 
-export const TOOLS=configureTools(upstreamTools);
+export const TOOLS=[...configureTools(upstreamTools),...adaptiveTools];
 function isMainModule() {
   if (!process.argv[1]) return false;
   try {

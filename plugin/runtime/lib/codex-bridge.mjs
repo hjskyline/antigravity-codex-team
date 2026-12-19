@@ -670,7 +670,9 @@ export async function detectCodexBinary(opts = {}) {
   return { ...unavailable };
 }
 
+import {visible as visibleModel} from '../scripts/models.mjs';
 export function normalizeCodexModelEntry(m) {
+  if(!visibleModel(m)) return null;
   if (!m || typeof m !== 'object') return null;
   // Preserve EXACT case-sensitive model slug (fallback id / slug)
   const exactSlug = (typeof m.model === 'string' && m.model.trim())
@@ -773,7 +775,7 @@ export function normalizeCodexModelEntry(m) {
   };
 }
 
-function queryCodexAppServer({
+export function queryCodexAppServer({
   binPath,
   env,
   spawnFn = spawn,

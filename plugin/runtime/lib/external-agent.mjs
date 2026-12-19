@@ -1,4 +1,4 @@
-import { PRIMARY, SIMPLE } from '../scripts/models.mjs';
+import { policy, codexId, assertCatalog } from '../scripts/models.mjs';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import {
@@ -3907,6 +3907,7 @@ export async function runCodexWorker({
   }
   const effectiveEffort = cleanRequestedEffort || (typeof resumeSession?.reasoningEffort === 'string' ? resumeSession.reasoningEffort.trim() : '');
 
+  assertCatalog(codexInfo,cliModel,effectiveEffort);
   const effectiveCatalogModel = cliModel || codexInfo.defaultModel;
   const catalogMatch = findCodexCatalogModel(codexInfo.models, effectiveCatalogModel);
   const usesDefaultModel = parsed.isDefault
@@ -4473,7 +4474,7 @@ export function createExternalAgentService({
   }
 
   function resolveTargetOrDefault(rawTarget, settings) {
-    if (!isFeatureEnabled(settings) || ![PRIMARY, SIMPLE].filter(Boolean).some(id => rawTarget === 'codex::' + id))
+    if (!isFeatureEnabled(settings) || typeof rawTarget!=='string' || !rawTarget.startsWith('codex::') || !codexId(rawTarget.slice(7)))
       throw makeCodedError('team-model','Only supported local team models can be used');
     return {...parseExternalTarget(rawTarget),targetLocked:false};
   }
@@ -4503,7 +4504,7 @@ export function createExternalAgentService({
   function resolveEffectiveEffort(rawEffort, parsedTarget, settings) {
     if (!isFeatureEnabled(settings) || !['medium','high','xhigh','max'].includes(rawEffort))
       throw makeCodedError('team-limit','Only Medium through Max are allowed');
-    if (parsedTarget.model===SIMPLE && rawEffort!=='medium') throw Error('Secondary model only for simple tasks');
+    if (parsedTarget.model===policy.simple && rawEffort!=='medium') throw Error('Secondary model only for simple tasks');
     return {effort:rawEffort,effortLocked:false,requestedReasoningEffort:''};
   }
 
@@ -4847,6 +4848,7 @@ export function createExternalAgentService({
         }
         const rawEffort = effectiveEffort;
         const effectiveServiceTier = requestedServiceTier || settings.externalCodexServiceTier;
+        assertCatalog(codexInfo,parsed.model,effortResolution.effort);
         const cliModel = parsed.isDefault ? '' : parsed.model;
         const displayModel = parsed.isDefault ? (codexInfo.defaultModel || 'Codex') : parsed.model;
         const combinedPrompt = (typeof systemPrompt === 'string' && systemPrompt.trim())

@@ -35,6 +35,10 @@ flowchart LR
 - **有条件地重试**。同一任务编号最多绑定三次外派，失败也计入。再次派发须说明新增证据或方法，单纯升档不够。
 - **独立安装**。插件自带改编的运行代码，保留 Powertools 原文件，仍共用部分设置及任务存储。
 
+## 新模型发布后会怎样？
+
+协调者按需核对可用目录和官方说明，再按五个领域比较实际验收表现。新型号可以先试做常规编程，科研结论仍交给已有可靠记录的模型复核。Gemini 选型建议取决于实际可见的型号。公开版**默认关闭额外评测**。详见[准入、回退、额度与历史记录](docs/adaptive.md#中文)。
+
 ## 在 macOS 上安装
 
 请在可信的本地项目里使用。实际派单需要 Antigravity、[Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools)（适配基准为 2.20.7）、已登录可用的 Codex CLI、Node.js 24，以及位于 `/usr/bin/python3` 的 Python 3.9 或更高版本。无需安装 npm 或 pip 依赖。涉及敏感资料时先阅读[数据处理说明](docs/operations.md#privacy)。
@@ -52,13 +56,13 @@ flowchart LR
 
 > 仅调用 team_status，报告 enabled、teamRelay、primaryModel、可用档位和错误信息。不要派发任务。
 
-预期 `enabled` 为 true，`teamRelay` 为 3，主模型与配置一致，报错为空。检查不启动 Codex 推理，Gemini 仍会处理消息。正式使用时直接说目标，例如 **“复现失败的测试，让只读复核者检查最小反例，告诉我执行了哪些命令、观察到什么、还有什么不确定。”**
+预期 `enabled` 为 true，`teamRelay` 为 4，常规任务有合格型号，报错为空。检查不启动 Codex 推理，Gemini 仍会处理消息。正式使用时直接说目标，例如 **“复现失败的测试，让只读复核者检查最小反例，告诉我执行了哪些命令、观察到什么、还有什么不确定。”**
 
 ## 自动选档
 
 | 任务类别 | 档位 | 使用情境 |
 |---|---|---|
-| simple | Medium | 值得单独做的小检查。实时确认简易模型可用后选用它，否则用主模型 |
+| simple | Medium | 值得单独做的小检查。实时确认合格轻量模型可用后选用它，否则用合格强模型 |
 | normal | Medium | 常规实现或复核 |
 | complex | High | 多文件联动或复杂推导 |
 | critical | XHigh | 重要实验结果相互矛盾 |
